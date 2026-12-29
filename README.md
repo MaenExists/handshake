@@ -2,12 +2,30 @@
 
 Eight arcade games played with bare hands in front of a webcam. Runs entirely on this laptop: no internet, no recording.
 
-![The game menu, Night run, Swarm and Slither](docs/screens.png)
+![The game menu, Night run, Slice and Slither](docs/screens.png)
 
-    ./start.sh            full screen
-    ./start.sh --window   normal window
+## Install
 
-Needs Node 18+ and Brave, Chromium or Chrome. Starting takes about 15 seconds while the hand model loads.
+    npm install -g github:MaenExists/handshake
+    handshake-arcade
+
+Or try it once without installing:
+
+    npx github:MaenExists/handshake
+
+Needs Node 18.3 or newer and Brave, Chrome, Edge or Chromium. Starting takes 10 to 25 seconds while the hand model loads.
+
+`handshake-arcade --window` opens a normal window, and `--help` lists the other options. From a clone, `./start.sh` does the same.
+
+## Cameras
+
+Press **S** in the game, or move the mouse and click Settings. The preview shows what the camera sees and draws a green outline when it finds a hand.
+
+- **USB webcam:** plug it in. It is used straight away, and if it is unplugged the game goes back to another camera.
+- **Phone:** install a camera app such as IP Webcam or DroidCam, join the same Wi-Fi, and type the address it shows, for example `192.168.1.5:8080`.
+- **Network camera:** type its address. `http://name:password@address` works for cameras with a password. RTSP cameras (`rtsp://...`) also need `ffmpeg` installed.
+
+You can also mirror, rotate or zoom the picture, use a sharper picture for distant players, and set how far a hand has to move. Each camera remembers its own picture settings.
 
 ## Exhibition checklist
 
@@ -42,6 +60,7 @@ Dropping the hand pauses the game. Walking away returns to the start screen.
 | --- | --- |
 | Esc | Back to the menu; from the menu, back to the start screen |
 | M | Sound on or off |
+| S | Settings and cameras |
 | C | Next camera |
 | F | Leave or enter full screen |
 | Ctrl+Shift+Delete | Clear all leaderboards |
@@ -55,14 +74,16 @@ Dropping the hand pauses the game. Walking away returns to the start screen.
 - The patch of air that controls the screen scales with hand size and follows the hand.
 - Mind reader picks before you throw and shows a SHA-256 seal of its pick. Afterwards it reveals the text that produces that seal, so you can check it did not cheat. What it learns is kept between visitors.
 - Everything in the side panel is live tracking data.
+- Each frame, textures included, is drawn in a single GPU call, because the hand model needs the same graphics chip.
 
 ## Development
 
     npm test                                  unit tests, plus every game played by its autopilot
     http://localhost:4747/?sim                mouse as hand: move, click = pinch, right click = fist, 2 = two fingers, 3 = point
 
-Scores and settings live in `.kiosk/`. Delete that folder for a clean start.
-Add a game: copy one in `public/js/games/` and list it in `games/index.js`.
+Scores and settings are kept outside the package, in the folder printed at startup. Delete it for a clean start. A clone that already has a `.kiosk/` folder keeps using that.
+
+All artwork is painted by code in `public/js/engine/art.js`. Add a game: copy one in `public/js/games/` and list it in `games/index.js`.
 
 ## Credits
 
