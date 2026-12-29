@@ -285,7 +285,9 @@ function frame(now) {
   }
   // Governor: if this machine cannot hold frame rate, draw fewer pixels.
   slow = real > 0.2 ? slow : slow + ease(1, dt) * (real - slow);
-  if (screen.game && slow > 0.024 && g.quality > 0.55 && clock > 3) { g.quality -= 0.15; g.resize(); slow = 0.016; clock = 0.1; say(`Render scale ${Math.round(g.quality * 100)}%`); }
+  // The same if tracking is what suffers: smooth control matters more than sharp edges.
+  const strained = slow > 0.024 || (tracker.stats.ms > 80 && g.quality > 0.75);
+  if (screen.game && strained && g.quality > 0.55 && clock > 3) { g.quality -= 0.15; g.resize(); slow = 0.016; clock = 0.1; say(`Render scale ${Math.round(g.quality * 100)}%`); }
 }
 
 /* ---------- Operator keys ---------- */
