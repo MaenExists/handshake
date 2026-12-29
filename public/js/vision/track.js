@@ -6,8 +6,8 @@ import { Grab, classify, fingers, pinchRatio } from './gestures.js';
 const MAX_LEAD = 0.11; // seconds of prediction before we stop trusting velocity
 const PALM = [0, 5, 9, 13, 17];
 
-export function measure(lm, aspect) {
-  const p = lm.map((q) => ({ x: (1 - q.x) * aspect, y: q.y, z: q.z }));
+export function measure(lm, aspect, mirror = true) {
+  const p = lm.map((q) => ({ x: (mirror ? 1 - q.x : q.x) * aspect, y: q.y, z: q.z }));
   const d = (a, b) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
   const palm = { x: 0, y: 0 };
   for (const i of PALM) { palm.x += p[i].x / 5; palm.y += p[i].y / 5; }
@@ -16,6 +16,7 @@ export function measure(lm, aspect) {
 }
 
 export class HandTrack {
+  static travel = 5.4; // width of the reach box in hand sizes: smaller means less arm movement
   constructor(aspect, stageAspect) {
     this.aspect = aspect;
     this.stageAspect = stageAspect;
@@ -67,7 +68,7 @@ export class HandTrack {
   fitBox() {
     const m = this.size * 0.55;
     const x = this.f.px.x, y = this.f.py.x;
-    let w = Math.min(this.size * 5.4, this.aspect - 2 * m);
+    let w = Math.min(this.size * HandTrack.travel, this.aspect - 2 * m);
     let h = w / this.stageAspect;
     if (h > 1 - 2 * m) { h = 1 - 2 * m; w = h * this.stageAspect; }
     let { cx, cy } = this.box || { cx: x, cy: y };

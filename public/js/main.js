@@ -11,6 +11,7 @@ import { simulate } from './vision/sim.js';
 import { GAMES } from './games/index.js';
 import { Scores } from './shell/scores.js';
 import { Rail } from './shell/rail.js';
+import { Settings } from './shell/settings.js';
 
 const $ = (id) => document.getElementById(id);
 const g = new Gfx($('stage')), audio = new Audio(), scores = new Scores(), ui = new Targets(audio);
@@ -18,6 +19,7 @@ const say = (m) => { rail?.say(m); };
 let rail = null;
 const tracker = new Tracker({ stageAspect: g.W / H, onLog: say });
 rail = new Rail($('rail'), tracker);
+const settings = new Settings(tracker, audio);
 
 let screen = null, input = EMPTY, clock = 0, pace = 1, auto = false;
 const go = (s) => { ui.set([]); audio.music(false); clock = 0; screen = s; s.enter?.(); $('live').textContent = s.label || ''; };
@@ -276,7 +278,8 @@ function frame(now) {
   const real = (now - prev) / 1000, dt = clamp(real, 0.001, 0.05);
   prev = now; clock += dt;
   if (tracker.ready) input = tracker.read(performance.now(), dt);
-  screen.update?.(dt); screen.draw(dt); g.end();
+  // Everything waits while staff change settings, which also leaves the GPU to the camera preview.
+  if (!settings.open) { screen.update?.(dt); screen.draw(dt); g.end(); }
   if (now - railAt > (screen.game ? 125 : 70)) { // drawn on the CPU at a low rate, to leave the GPU to the hand model
     railAt = now;
     if (input.present && input.gesture !== lastSign && input.gesture !== 'none' && input.confidence > 0.7) { lastSign = input.gesture; say(`Sign: ${lastSign}, ${Math.round(input.confidence * 100)}%`); }
@@ -296,8 +299,8 @@ addEventListener('keydown', async (e) => {
   const k = e.key.toLowerCase();
   if (k === 'escape') { if (tracker.ready) go(screen === menu ? attract : menu); } else if (k === 'm') say(audio.toggle() ? 'Sound off' : 'Sound on');
   else if (k === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
-  else if (k === 'c' && !boot.error) tracker.nextCamera().catch((err) => say(err.message));
-  else if (k === 's' && boot.error) startSim();
+  else if (k === 'c' && tracker.ready) tracker.nextCamera().catch((err) => say(err.message));
+  else if (k === 's' && tracker.ready) { e.preventDefault(); settings.show(); }
   else if (k === 'delete' && e.shiftKey && e.ctrlKey) { scores.clear(); say('Leaderboards cleared'); }
 });
 addEventListener('pointerdown', () => audio.unlock());
@@ -307,16 +310,16 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) awak
 
 function startSim() { boot.error = null; document.body.classList.add('sim'); window.__sim = simulate(tracker, $('stage')); go(attract); }
 
-window.__hs = { tracker, scores, ui, g, get screen() { return screen; }, get input() { return input; }, set auto(v) { auto = v; }, start: (id, n) => go(play(GAMES.find((m) => m.id === id), n)), brief: (id, n) => go(brief(GAMES.find((m) => m.id === id), n)), menu: () => go(menu), attract: () => go(attract), GAMES };
+window.__hs = { tracker, settings, scores, ui, g, get screen() { return screen; }, get input() { return input; }, set auto(v) { auto = v; }, start: (id, n) => go(play(GAMES.find((m) => m.id === id), n)), brief: (id, n) => go(brief(GAMES.find((m) => m.id === id), n)), menu: () => go(menu), attract: () => go(attract), GAMES };
 
 screen = boot;
 document.fonts.load('16px "Martian Mono"').finally(() => { g.resize(); rail.resize(); requestAnimationFrame(frame); });
 awake();
 if (new URLSearchParams(location.search).has('sim')) startSim();
-else tracker.start((s) => { boot.state = s; }).then(() => { audio.unlock(); go(attract); }).catch((e) => {
+else tracker.start((s) => { boot.state = s; }).then((missing) => {
+  audio.unlock(); go(attract);
+  if (missing) settings.show(missing.name === 'NotAllowedError' ? 'The browser is not allowed to use the camera. Allow it for this page, then reload.' : 'No camera yet. Plug in a webcam, or connect a phone below.');
+}).catch((e) => {
   console.error(e);
-  const cam = boot.state === 'camera';
-  boot.error = cam
-    ? { title: e.name === 'NotAllowedError' ? 'Camera permission is blocked' : 'No camera available', lines: [e.name === 'NotAllowedError' ? 'Allow the camera for this page, then reload.' : 'Plug in a camera or close other apps using it, then reload.', 'Press F5 to reload, or S to play with the mouse.'] }
-    : { title: 'Hand tracking did not start', lines: [e.message, 'Press F5 to try again, or S to play with the mouse.'] };
+  boot.error = { title: 'Hand tracking did not start', lines: [e.message, 'Press F5 to try again.'] };
 });

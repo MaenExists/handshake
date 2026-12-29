@@ -4,7 +4,7 @@
 import { POSES, posePoints } from '../engine/pose.js';
 
 export function simulate(tracker, stage) {
-  tracker.simulated = true; tracker.ready = true; tracker.aspect = 4 / 3; tracker.stats.delegate = null;
+  tracker.simulated = true; tracker.fault = null; tracker.ready = true; tracker.aspect = 4 / 3; tracker.stats.delegate = null;
   const st = { x: 0.5, y: 0.5, pose: 'open', on: true, size: 0.15 };
   addEventListener('pointermove', (e) => { const r = stage.getBoundingClientRect(); st.x = (e.clientX - r.left) / r.width; st.y = e.clientY / r.height; st.on = e.clientX > r.left; });
   addEventListener('pointerdown', (e) => { st.pose = e.button === 2 ? 'fist' : 'pinch'; });

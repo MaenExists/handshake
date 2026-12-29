@@ -57,27 +57,28 @@ export class Rail {
     y += gh + 40;
     const end = this.h - 34, room = Math.max(0, Math.floor((end - y) / 16));
     this.log.slice(-room || this.log.length).slice(0, room).forEach((l, i) => this.text(l.msg.slice(0, 40), 12, y + i * 16, 10.5, now - l.t < 1500 ? C.glow : '#6f8fc4'));
-    this.text('Video stays on this laptop.', 12, this.h - 14, 10.5, C.beam);
+    this.text('Video is not recorded. S: settings', 12, this.h - 14, 10.5, C.beam);
   }
 
   camera(tr, me, now) {
     const c = this.c, W = 300, H = 225;
-    if (tr.video.readyState >= 2) {
+    const pic = tr.simulated ? null : tr.camera.picture(), a = pic ? tr.camera.aspect : tr.aspect || 4 / 3, k = Math.min(H, W / a), ox = (W - a * k) / 2, oy = (H - k) / 2;
+    if (pic) {
       const sc = this.sc;
-      sc.globalCompositeOperation = 'source-over'; sc.setTransform(-1, 0, 0, 1, 160, 0); sc.drawImage(tr.video, 0, 0, 160, 120); sc.setTransform(1, 0, 0, 1, 0, 0);
+      sc.globalCompositeOperation = 'source-over'; sc.setTransform(...(tr.camera.prefs.mirror ? [-1, 0, 0, 1, 160, 0] : [1, 0, 0, 1, 0, 0])); sc.drawImage(pic, 0, 0, 160, 120); sc.setTransform(1, 0, 0, 1, 0, 0);
       if (now - this.lightAt > 3000) { this.lightAt = now; this.light(sc); }
       sc.globalCompositeOperation = 'saturation'; sc.fillStyle = '#808080'; sc.fillRect(0, 0, 160, 120);
       sc.globalCompositeOperation = 'multiply'; sc.fillStyle = '#6f93d8'; sc.fillRect(0, 0, 160, 120);
-      c.drawImage(this.small, 0, 0, W, H);
+      c.drawImage(this.small, ox, oy, a * k, k);
       c.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1.2);
     } else this.text(tr.simulated ? 'Mouse is standing in for a hand' : 'Waiting for camera', 150, 112, 11, C.beam, 'center');
     this.stroke(C.dim, 1, () => { c.moveTo(0, H); c.lineTo(W, H); });
     for (const h of [me, tr.second && now / 1000 - tr.second.tSeen < 0.45 ? tr.second : null]) {
       if (!h) continue;
-      const k = H, col = h === me ? C.glow : C.rival, b = h.box;
-      this.stroke(col, 1.8, () => { for (const [i, j] of BONES) { c.moveTo(h.points[i].x * k, h.points[i].y * k); c.lineTo(h.points[j].x * k, h.points[j].y * k); } });
+      const col = h === me ? C.glow : C.rival, b = h.box;
+      this.stroke(col, 1.8, () => { for (const [i, j] of BONES) { c.moveTo(ox + h.points[i].x * k, oy + h.points[i].y * k); c.lineTo(ox + h.points[j].x * k, oy + h.points[j].y * k); } });
       this.stroke(col, 1.4, () => { // reach box: corners of the area that maps to the whole screen
-        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = (b.cx + sx * b.w / 2) * k, y = (b.cy + sy * b.h / 2) * k; c.moveTo(x - sx * 14, y); c.lineTo(x, y); c.lineTo(x, y - sy * 14); }
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = ox + (b.cx + sx * b.w / 2) * k, y = oy + (b.cy + sy * b.h / 2) * k; c.moveTo(x - sx * 14, y); c.lineTo(x, y); c.lineTo(x, y - sy * 14); }
       }, 0.8);
     }
   }

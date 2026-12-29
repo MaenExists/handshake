@@ -7,6 +7,7 @@ import { Tracker } from '../public/js/vision/tracker.js';
 import { textWidth } from '../public/js/engine/font.js';
 
 globalThis.document ??= { createElement: () => ({}) };
+globalThis.OffscreenCanvas ??= class { getContext() { return {}; } };
 const tracker = (hands = 1) => { const t = new Tracker({ stageAspect: 1.37 }); t.aspect = 4 / 3; t.hands = hands; t.ready = true; return t; };
 const feed = (tr, t, ...hands) => { const f = hands.map((h) => fakeHand(h)); tr.assign({ landmarks: f.map((q) => q.lm), world: f.map((q) => q.w) }, t); };
 

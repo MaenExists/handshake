@@ -1,4 +1,5 @@
 // Camera + worker + player lock. Emits a clean `input` once per render frame.
+import { Camera } from './camera.js';
 import { HandTrack, measure } from './track.js';
 
 const MIN_SIZE = 0.045;  // palm size / frame height: ignores passers-by in the background
@@ -9,7 +10,7 @@ export class Tracker {
   constructor({ stageAspect, onLog }) {
     this.stageAspect = stageAspect;
     this.log = onLog || (() => {});
-    this.video = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
+    this.camera = new Camera(); this.onCameras = () => {};
     this.player = null; this.second = null;
     this.stats = { ms: 0, fps: 0, lag: 0, delegate: null, history: new Float32Array(90), head: 0, frames: 0, light: 1, rejected: 0 };
     this.hands = 1;
@@ -19,34 +20,35 @@ export class Tracker {
     this.simulated = false;
   }
 
+  /** Loads the model even when no camera is ready yet, so one can be plugged in later. */
   async start(onStage = () => {}) {
     onStage('camera');
-    await this.openCamera();
+    let missing = null;
+    try { await this.camera.auto(); this.took(); } catch (e) { missing = e; this.fault = 'camera'; }
     onStage('model');
     await this.openWorker();
+    this.fault = missing ? 'camera' : null;
+    this.camera.onframe = (t) => this.submit(t);
     onStage('ready');
-    this.pump();
     setInterval(() => this.watchdog(), 2000);
+    // Plug and play: a camera that has just been connected is the one you want.
+    let known = new Set((await this.camera.list()).map((c) => c.id));
+    navigator.mediaDevices.addEventListener('devicechange', async () => {
+      const list = await this.camera.list(), fresh = list.find((c) => c.kind === 'usb' && c.id && !known.has(c.id));
+      known = new Set(list.map((c) => c.id));
+      if (fresh) await this.use(fresh).catch((e) => this.log(`${fresh.name}: ${e.message}`));
+      this.onCameras();
+    });
+    return missing;
   }
 
-  async openCamera(deviceId) {
-    this.stream?.getTracks().forEach((t) => t.stop());
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { width: 640, height: 480, frameRate: { ideal: 30 }, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }) },
-    });
-    this.video.srcObject = this.stream;
-    await this.video.play();
-    this.aspect = this.video.videoWidth / this.video.videoHeight;
-    this.deviceId = this.stream.getVideoTracks()[0].getSettings().deviceId;
-    this.cameraName = this.stream.getVideoTracks()[0].label;
-  }
+  async use(source) { const got = await this.camera.open(source); this.took(); return got; }
+  /** A different picture means different hands: forget the old ones. */
+  took() { this.fault = null; this.lastResult = performance.now(); this.drop(); this.log(`Camera: ${this.camera.source.name}`); this.onCameras(); }
 
   async nextCamera() {
-    const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
-    const i = cams.findIndex((c) => c.deviceId === this.deviceId);
-    if (cams.length > 1) { await this.openCamera(cams[(i + 1) % cams.length].deviceId); this.drop(); }
-    this.log(cams.length > 1 ? `Camera: ${this.cameraName}` : 'Only one camera connected');
+    const cams = await this.camera.list(), i = cams.findIndex((c) => c.id === this.camera.source?.id);
+    if (cams.length > 1) await this.use(cams[(i + 1) % cams.length]); else this.log('Only one camera connected');
   }
 
   spawn(delegate) {
@@ -66,7 +68,7 @@ export class Tracker {
   async time(w) {
     const runs = [];
     for (let i = 0; i < 8; i++) {
-      const bitmap = await createImageBitmap(this.video);
+      const bitmap = (await this.camera.grab()) || (await createImageBitmap(new ImageData(640, 480)));
       runs.push(await new Promise((resolve, reject) => {
         w.onmessage = ({ data }) => (data.type === 'error' ? reject(new Error(data.message)) : resolve(data.ms));
         w.postMessage({ type: 'frame', bitmap, t: performance.now(), id: -1 }, [bitmap]);
@@ -101,13 +103,6 @@ export class Tracker {
   /** 1 is twice as fast; 2 is only for two-player games. */
   setHands(n) { this.hands = n; if (n === 1) this.second = null; }
 
-  pump() {
-    const again = () => (this.video.requestVideoFrameCallback
-      ? this.video.requestVideoFrameCallback(step) : setTimeout(() => step(performance.now(), {}), 33));
-    const step = (now, meta) => { this.submit(meta?.captureTime || now); again(); };
-    again();
-  }
-
   // Never queues, so lag cannot build up: while the worker is busy only the
   // newest frame is remembered, and it goes out the moment the worker is free.
   async submit(t) {
@@ -119,7 +114,10 @@ export class Tracker {
       this.sentHands = this.hands;
     }
     try {
-      const bitmap = await createImageBitmap(this.video);
+      const bitmap = await this.camera.grab();
+      if (!bitmap) { this.busy = false; return; }
+      const aspect = bitmap.width / bitmap.height;
+      if (Math.abs(aspect - this.aspect) > 0.01 || !this.aspect) { this.aspect = aspect; this.drop(); } // turned or resized: measurements start over
       this.worker.postMessage({ type: 'frame', bitmap, t }, [bitmap]);
     } catch { this.busy = false; }
   }
@@ -140,7 +138,7 @@ export class Tracker {
   }
 
   assign(data, t) {
-    let seen = data.landmarks.map((lm, i) => ({ ...measure(lm, this.aspect), world: data.world[i] })).filter((m) => m.size > MIN_SIZE);
+    let seen = data.landmarks.map((lm, i) => ({ ...measure(lm, this.aspect, this.camera.prefs.mirror), world: data.world[i] })).filter((m) => m.size > MIN_SIZE);
     this.stats.rejected = data.landmarks.length - seen.length;
     const take = (track, max) => {
       if (!track || !seen.length) return false;
@@ -187,10 +185,13 @@ export class Tracker {
   // An exhibition runs all day. Restart whatever stops responding.
   async watchdog() {
     if (!this.ready || this.simulated || document.hidden) return;
-    const dead = this.stream.getVideoTracks()[0]?.readyState !== 'live';
-    if (dead) {
+    if (!this.camera.live) {
+      if (this.fault !== 'camera') this.log('Camera lost, looking for another');
       this.fault = 'camera';
-      try { await this.openCamera(); this.fault = null; this.log('Camera reconnected'); } catch { /* retried on the next tick */ }
+      if (this.seeking) return;
+      this.seeking = true;
+      try { await this.camera.auto(); this.took(); } catch { /* tried again on the next tick */ }
+      this.seeking = false;
     } else if (this.fault === 'worker' || performance.now() - this.lastResult > 6000) {
       this.ready = false;
       this.log('Restarting tracker');
