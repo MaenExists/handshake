@@ -2,7 +2,7 @@
 import { C } from './gfx.js';
 
 export class Fx {
-  constructor() { this.bits = []; this.rings = []; this.labels = []; this.shakeT = 0; this.flashT = 0; }
+  constructor() { this.bits = []; this.rings = []; this.labels = []; this.booms = []; this.shakeT = 0; this.flashT = 0; }
   burst(x, y, color = C.strike, n = 14, speed = 260) {
     if (this.bits.length > 160) return;
     for (let i = 0; i < n; i++) {
@@ -17,6 +17,8 @@ export class Fx {
   update(dt) {
     for (const b of this.bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 420 * dt; b.a += b.w * dt; }
     for (const r of this.rings) r.t += dt * 2.4;
+    for (const b of this.booms) b.t += dt;
+    this.booms = this.booms.filter((b) => b.t < 0.5);
     for (const l of this.labels) { l.t += dt; l.y -= 50 * dt; }
     this.bits = this.bits.filter((b) => b.t < b.life);
     this.rings = this.rings.filter((r) => r.t < 1);
@@ -27,19 +29,21 @@ export class Fx {
     const s = this.shakeT * 26;
     g.shift((Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
   }
+  /** Fireball: hot core, coloured bloom, then smoke. */
+  boom(x, y, size) { this.booms.push({ x, y, size, t: 0, a: Math.random() * 6 }); }
   draw(g) {
-    const groups = {};
-    for (const b of this.bits) (groups[b.color] ||= []).push(b);
-    for (const color in groups) {
-      g.stroke(color, 2, (c) => {
-        for (const b of groups[color]) {
-          const l = b.len * (1 - b.t / b.life), dx = Math.cos(b.a) * l, dy = Math.sin(b.a) * l;
-          c.moveTo(b.x - dx, b.y - dy); c.lineTo(b.x + dx, b.y + dy);
-        }
-      });
+    for (const b of this.booms) {
+      const k = b.t / 0.5, r = b.size * (0.4 + 0.6 * Math.sqrt(k));
+      g.sprite('puff', b.x, b.y - k * 20, r, r, b.a + k, { tint: '#6a3f7a', alpha: 0.7 * (1 - k) });
+      g.sprite('glow', b.x, b.y, r * 1.5, r * 1.5, 0, { tint: '#ff7a2f', add: true, alpha: 1 - k });
+      if (k < 0.5) g.sprite('glow', b.x, b.y, r * 0.8, r * 0.8, 0, { tint: '#fff3b0', add: true, alpha: 1 - k * 2 });
     }
-    for (const r of this.rings) g.circle(r.color, 2, r.x, r.y, r.to * Math.sqrt(r.t), 1 - r.t);
-    for (const l of this.labels) g.title(l.str, l.x, l.y, l.size, l.color, 'center', 1, 1 - l.t / 0.9);
-    if (this.flashT) g.stroke(C.alarm, 14, (c) => c.rect(4, 4, g.W - 8, 712), this.flashT / 0.35);
+    for (const b of this.bits) {
+      const k = 1 - b.t / b.life, s = (6 + b.len) * (0.5 + 0.5 * k);
+      g.sprite('chip', b.x, b.y, s, s * 0.7, b.a, { tint: b.color, alpha: Math.min(1, k * 2) });
+    }
+    for (const r of this.rings) g.hair(r.color, (c) => c.arc(r.x, r.y, r.to * Math.sqrt(r.t), 0, 7), 2 + 6 * (1 - r.t), 1 - r.t);
+    for (const l of this.labels) g.sign(l.str, l.x, l.y, l.size * 1.1, l.color, 'center', Math.min(1, 2 - l.t / 0.45));
+    if (this.flashT) g.image('vignette', 0, 0, g.W, 720, { tint: '#ff1f3d', alpha: this.flashT / 0.35 });
   }
 }

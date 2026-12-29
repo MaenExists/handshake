@@ -1,5 +1,5 @@
 import { C } from '../engine/gfx.js';
-import { drawPose, POSES } from '../engine/pose.js';
+import { drawGlove, POSES } from '../engine/pose.js';
 import { throwShape } from '../vision/gestures.js';
 import { clamp } from '../vision/filter.js';
 import { MOVES, Predictor, judge } from './predictor.js';
@@ -49,35 +49,38 @@ class Rps {
     if (this.res === 'draw') this.audio.play('bounce');
   }
   draw(g) {
-    const L = g.W * 0.27, Rx = g.W * 0.73, mid = g.W / 2, show = this.state === 'reveal';
-    g.hair(C.dim, (c) => { c.moveTo(mid, 560); c.lineTo(mid, 640); });
-    g.title(this.pts[0], L, 560, 60, C.strike, 'center'); g.title(this.pts[1], Rx, 560, 60, C.rival, 'center');
-    g.text('You', L, 650, 18, C.beam, 'center'); g.text(`Machine, ${this.brain.seen} throws learned`, Rx, 650, 14, C.beam, 'center');
-    const youColor = show && this.res === 'win' && this.you ? C.glow : C.strike, itColor = show && this.res === 'loss' && this.you ? C.alarm : C.rival;
-    const bob = this.state === 'count' ? Math.abs(Math.sin(this.clock / BEAT * Math.PI)) * -36 : 0;
-    if (show && this.you) drawPose(g, POSES[SHAPE[this.you]], L, 330, 135, youColor, { flip: -1, width: 4 }); else if (this.live) drawPose(g, this.live, L, 330 + bob, 135, C.strike, { flip: -1, width: 4 }); else g.text('Show your hand', L, 330, 20, C.glow, 'center');
-    drawPose(g, POSES[show ? SHAPE[this.it] : 'fist'], Rx, 330 + bob, 135, itColor, { width: 4 });
-    if (this.state === 'ready') g.title('Get ready', mid, 316, 26, C.beam, 'center');
-    if (this.state === 'count') g.title(3 - Math.min(2, this.beat < 0 ? 0 : this.beat), mid, 290, 80, C.strike, 'center');
-    if (this.state === 'throw') g.title('Throw!', mid, 306, 44, C.glow, 'center');
-    if (show) { const [s, c] = !this.you ? ['Again', C.beam] : { win: ['You win', C.glow], loss: ['You lose', C.alarm], draw: ['Draw', C.beam] }[this.res]; g.title(s, mid, 96, 52, c, 'center'); if (!this.you) g.text('That throw was unclear', mid, 184, 15, C.beam, 'center'); }
+    g.image('stage', 0, 0, g.W, 720);
+    const L = g.W * 0.27, Rx = g.W * 0.73, mid = g.W / 2, show = this.state === 'reveal', won = show && this.you && this.res;
+    const bob = this.state === 'count' ? Math.abs(Math.sin(this.clock / BEAT * Math.PI)) * -40 : 0;
+    const YOU = ['#ffe14d', '#ff9a1f'], IT = ['#7df0e0', '#1a9ab0'];
+    if (won && won !== 'draw') g.sprite('glow', won === 'win' ? L : Rx, 330, 560, 560, 0, { tint: won === 'win' ? '#ffe14d' : '#5df2e0', add: true, alpha: 0.8 });
+    for (const x of [L, Rx]) g.sprite('shadow', x, 548, 250, 56);
+    if (show && this.you) drawGlove(g, POSES[SHAPE[this.you]], L, 330, 140, YOU, -1); else if (this.live) drawGlove(g, this.live, L, 330 + bob, 140, YOU, -1); else g.sign('Show your hand', L, 320, 20, '#ffffff', 'center');
+    drawGlove(g, POSES[show ? SHAPE[this.it] : 'fist'], Rx, 330 + bob, 140, IT, 1);
+    g.sign(this.pts[0], L, 566, 56, '#ffe14d', 'center'); g.sign(this.pts[1], Rx, 566, 56, '#7df0e0', 'center');
+    g.fill('#1b0a38', (c) => c.rect(0, 634, g.W, 86), 0.82);
+    g.text('You', L, 654, 17, '#ffffff', 'center'); g.text(`Machine, ${this.brain.seen} throws learned`, Rx, 654, 14, '#ffffff', 'center');
+    if (this.state === 'ready') g.sign('Get ready', mid, 110, 40, '#ffffff', 'center');
+    if (this.state === 'count') g.sign(3 - Math.min(2, this.beat < 0 ? 0 : this.beat), mid, 270, 110, '#ffffff', 'center');
+    if (this.state === 'throw') g.sign('Throw!', mid, 96, 64, '#ffe14d', 'center');
+    if (show) { const [q, c] = !this.you ? ['Again', '#ffffff'] : { win: ['You win', '#ffe14d'], loss: ['You lose', '#7df0e0'], draw: ['Draw', '#ffffff'] }[this.res]; g.sign(q, mid, 88, 60, c, 'center'); if (!this.you) g.text('That throw was unclear', mid, 184, 17, '#ffffff', 'center'); }
     if (this.sealed) {
-      g.text(show ? `sha256("${this.it}:${this.sealed.nonce}") matches the seal` : 'The machine has already picked. Its move is sealed:', mid, 676, 14, show ? C.glow : C.beam, 'center');
-      g.text(this.sealed.hash.slice(0, 48), mid, 700, 14, '#6f8fc4', 'center');
+      g.text(show ? `sha256("${this.it}:${this.sealed.nonce}") matches the seal` : 'The machine has already picked. Its move is sealed:', mid, 682, 14, show ? '#ffe14d' : '#ffffff', 'center');
+      g.text(this.sealed.hash.slice(0, 48), mid, 704, 14, '#c9a8ff', 'center');
     }
   }
   bot() { if (this.state === 'ready') this.pick = MOVES[Math.floor(Math.random() * 3)]; const e = POSES[this.state === 'throw' || this.state === 'reveal' ? SHAPE[this.pick] : 'fist']; return { ext: e }; }
 }
 
 export default {
-  id: 'rps', title: 'Mind reader', blurb: 'Rock paper scissors against a machine that learns you.', hold: 0.55, Game: Rps,
+  id: 'rps', title: 'Mind reader', blurb: 'Rock paper scissors against a machine that learns you.', Game: Rps,
   lessons: [
     { say: 'Make a fist for rock', pose: 'fist', done: (h) => throwShape(h.ext).name === 'rock' },
     { say: 'Two fingers for scissors', pose: 'victory', done: (h) => throwShape(h.ext).name === 'scissors' },
     { say: 'Open hand for paper', pose: 'open', done: (h) => throwShape(h.ext).name === 'paper' },
   ],
-  icon(g, x, y, s, t, color) {
-    const list = ['fist', 'open', 'victory'], i = Math.floor(t) % 3;
-    drawPose(g, POSES[list[i]], x - s * 0.6, y, s * 0.55, color, { flip: -1, width: 1.8 }); drawPose(g, POSES[list[(i + 1) % 3]], x + s * 0.6, y, s * 0.55, C.rival, { width: 1.8 });
+  cover(g, x, y, w, h, t) {
+    g.image('stage', x, y, w, h); const list = ['fist', 'open', 'victory'], i = Math.floor(t * 0.8) % 3, b = Math.abs(Math.sin(t * 2.5)) * -6;
+    drawGlove(g, POSES[list[i]], x + w * 0.27, y + h * 0.52 + b, 44, ['#ffe14d', '#ff9a1f'], -1); drawGlove(g, POSES[list[(i + 1) % 3]], x + w * 0.73, y + h * 0.52 + b, 44, ['#7df0e0', '#1a9ab0'], 1);
   },
 };

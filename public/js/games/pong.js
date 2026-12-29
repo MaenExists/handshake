@@ -57,24 +57,24 @@ class Pong {
     p.y = clamp(p.y + clamp(y - p.y, -max, max), PH / 2 + 8, 712 - PH / 2); p.v = (p.y - o) / dt;
   }
   draw(g) {
-    g.hair(C.dim, (c) => { for (let y = 10; y < 720; y += 34) { c.moveTo(g.W / 2, y); c.lineTo(g.W / 2, y + 17); } }, 3);
-    g.title(this.pts[0], g.W / 2 - 50, 90, 88, C.strike, 'right', 1, 0.75); g.title(this.pts[1], g.W / 2 + 50, 90, 88, C.rival, 'left', 1, 0.75);
-    this.pad.forEach((p, i) => g.solid(i ? C.rival : C.strike, 3.4, (c) => c.rect(i ? g.W - 52 : 36, p.y - PH / 2, 16, PH)));
-    const b = this.ball;
-    if (this.trail.length > 1) g.stroke(C.glow, 3, (c) => this.trail.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))), 0.45);
-    g.solid(C.glow, 3.4, (c) => c.rect(b.x - 9, b.y - 9, 18, 18));
-    if (this.wait > 0) g.circle(C.glow, 2, b.x, b.y, 20 + this.wait * 50, 0.6);
+    g.image('table', 0, 0, g.W, 720);
+    for (let y = 0; y < 720; y += 240) g.image('net', g.W / 2 - 12, y, 24, 240);
+    g.sign(this.pts[0], g.W / 2 - 60, 60, 84, '#ff9aa8', 'right'); g.sign(this.pts[1], g.W / 2 + 60, 60, 84, '#ffd98a', 'left');
+    this.pad.forEach((p, i) => { const x = i ? g.W - 44 : 44; g.sprite('shadow', x + 12, p.y + 14, 74, PH * 1.35, 0, { alpha: 0.7 }); g.sprite(`bat${i}`, x, p.y, 38, PH + 18); });
+    const b = this.ball, n = this.trail.length;
+    this.trail.forEach(([x, y], i) => g.sprite('glow', x, y, 26 + i * 3, 26 + i * 3, 0, { tint: '#ffe14d', add: true, alpha: 0.5 * i / n }));
+    g.sprite('shadow', b.x + 10, b.y + 16, 46, 34); g.sprite('pingball', b.x, b.y, 38, 38, this.t * 6);
+    if (this.wait > 0) g.hair('#ffffff', (c) => c.arc(b.x, b.y, 24 + this.wait * 50, 0, 7), 4, 0.8);
   }
   bot() { const b = this.ball; this.by = (this.by ?? 0.5) + clamp((b.vx < 0 ? b.y + Math.sin(this.rally * 9) * 50 : 360) / 720 - (this.by ?? 0.5), -0.013, 0.013); return { y: this.by, camX: 0.2, hands: [] }; }
 }
 
 export default {
-  id: 'pong', title: 'Pong', blurb: 'First to five. Play the machine or a friend.', hold: 0.7, Game: Pong, choosePlayers: true,
+  id: 'pong', title: 'Pong', blurb: 'First to five. Play the machine or a friend.', Game: Pong, choosePlayers: true,
   lessons: [raise('Lift your hand to move the paddle up'), lower('Drop your hand to move it down')],
-  icon(g, x, y, s, t, color) {
-    const k = Math.sin(t * 2.2), bx = x + k * s * 0.8, by = y + Math.sin(t * 3.1) * s * 0.35;
-    g.stroke(color, 3, (c) => c.rect(x - s * 1.05, y + Math.sin(t * 3.1) * s * 0.25 - s * 0.3, s * 0.12, s * 0.6));
-    g.stroke(C.rival, 3, (c) => c.rect(x + s * 0.93, y + Math.sin(t * 3.1 + 0.6) * s * 0.25 - s * 0.3, s * 0.12, s * 0.6));
-    g.stroke(C.glow, 3, (c) => c.rect(bx - 5, by - 5, 10, 10));
+  cover(g, x, y, w, h, t) {
+    g.image('table', x, y, w, h); g.image('net', x + w / 2 - 8, y, 16, h);
+    const by = y + h / 2 + Math.sin(t * 3.1) * 40; g.sprite('bat0', x + 22, by, 24, 84); g.sprite('bat1', x + w - 22, y + h / 2 + Math.sin(t * 3.1 + 0.5) * 40, 24, 84);
+    const bx = x + w / 2 + Math.sin(t * 2.2) * w * 0.33; g.sprite('glow', bx, by, 66, 66, 0, { tint: '#ffe14d', add: true }); g.sprite('pingball', bx, by, 30);
   },
 };

@@ -62,8 +62,8 @@ const attract = {
     if (this.hold >= 1) { say('SYN-ACK: open hand held'); audio.play('link'); go(linked); }
   },
   draw(dt) {
-    g.begin(dt, this.meta.hold); this.demo.draw(g); this.demo.fx.draw(g);
-    g.fill('#000', (c) => c.rect(0, 0, g.W, H), 0.62);
+    g.begin(dt, 0); this.demo.draw(g); this.demo.fx.draw(g);
+    g.fill('#050214', (c) => c.rect(0, 0, g.W, H), 0.6);
     const m = g.W / 2;
     g.title('Handshake', m, 92, 92, C.strike, 'center', clamp(clock / 1.2));
     if (input.present && tracker.player) {
@@ -125,8 +125,9 @@ const menu = {
       const hot = ui.hot === b, p = ui.progress(b), cx = b.x + b.w / 2;
       if (hot) g.stroke(C.strike, 3, (c) => c.rect(b.x, b.y, b.w, b.h));
       if (p) g.fill(C.glow, (c) => c.rect(b.x, b.y + b.h - 8, b.w * p, 8));
-      b.meta.icon(g, cx, b.y + 102, hot ? 66 : 58, hot ? clock : 0.4, hot ? C.strike : C.beam);
-      g.title(b.meta.title, cx, b.y + 206, textWidth(b.meta.title, 22) > b.w - 24 ? 16 : 22, hot ? C.strike : C.beam, 'center');
+      b.meta.cover(g, b.x + 8, b.y + 8, b.w - 16, 180, hot ? clock : 0.4);
+      if (!hot) g.fill('#050214', (c) => c.rect(b.x + 8, b.y + 8, b.w - 16, 180), 0.22);
+      g.title(b.meta.title, cx, b.y + 208, textWidth(b.meta.title, 22) > b.w - 24 ? 16 : 22, hot ? C.strike : C.beam, 'center');
     }
     const m = ui.hot?.meta;
     if (m) { const best = scores.top(m.id, 1)[0]; g.text(m.blurb, 34, 668, 17, C.strike); if (best) g.text(`Best: ${best.name} ${best.score}`, g.W - 34, 696, 15, C.rival, 'right'); }
@@ -204,10 +205,10 @@ const play = (meta, count = 1) => ({
   },
   draw(dt) {
     const gm = this.game;
-    g.begin(dt, meta.hold); gm.fx.applyShake(g); gm.draw(g); gm.fx.draw(g); g.shift(0, 0);
-    if (meta.id !== 'pong') { g.fill('#000', (c) => c.rect(14, 14, textWidth(String(gm.score), 40) + 28, 64), 0.8); g.title(gm.score, 28, 26, 40, C.strike); }
-    if (gm.lives !== undefined) g.stroke(C.glow, 2.6, (c) => { for (let i = 0; i < gm.lives; i++) { const x = g.W - 40 - i * 36; c.moveTo(x, 58); c.lineTo(x - 13, 43); c.lineTo(x - 13, 34); c.lineTo(x - 6, 29); c.lineTo(x, 36); c.lineTo(x + 6, 29); c.lineTo(x + 13, 34); c.lineTo(x + 13, 43); c.closePath(); } });
-    if (this.count > 0 && !this.paused) g.title(Math.ceil(this.count), g.W / 2, 270, 130, C.glow, 'center');
+    g.begin(dt, 0); gm.fx.applyShake(g); gm.draw(g); gm.fx.draw(g); g.shift(0, 0);
+    if (meta.id !== 'pong') { g.sign(gm.score, 30, 28, 42); }
+    for (let i = 0; i < (gm.lives || 0); i++) g.sprite('heart', g.W - 44 - i * 50, 46, 44, 41);
+    if (this.count > 0 && !this.paused) g.sign(Math.ceil(this.count), g.W / 2, 270, 140, '#ffe14d', 'center');
     if (this.paused) {
       g.fill('#000', (c) => c.rect(0, 0, g.W, H), 0.75);
       g.title('Paused', g.W / 2, 130, 56, C.strike, 'center');

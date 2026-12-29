@@ -1,11 +1,8 @@
-import { C, place, poly } from '../engine/gfx.js';
+import { C, poly } from '../engine/gfx.js';
 import { clamp, lerp } from '../vision/filter.js';
 import { lower, raise, squeeze } from './lessons.js';
 
 const GROUND = 560, X = 190;
-const BODY = [[-46, -44], [-30, -30], [-14, -48], [4, -56], [8, -92], [18, -100], [50, -100], [56, -92], [56, -78], [32, -74], [50, -68], [28, -64], [26, -40], [12, -18], [-16, -18], [-34, -24]];
-const DUCKED = [[-56, -34], [-36, -22], [-20, -40], [20, -44], [34, -58], [70, -58], [76, -50], [76, -38], [50, -34], [68, -29], [40, -26], [16, -14], [-18, -14]];
-const CACTUS = [[-7, 0], [-7, -26], [-22, -26], [-22, -50], [-14, -50], [-14, -35], [-7, -35], [-7, -70], [7, -70], [7, -42], [14, -42], [14, -58], [22, -58], [22, -33], [7, -33], [7, 0]];
 
 class Rex {
   constructor(env) {
@@ -46,23 +43,22 @@ class Rex {
     this.score = Math.floor(this.dist / 40) + (this.bonus || 0);
   }
   draw(g) {
-    g.hair(C.dim, (c) => { for (const m of this.hills) { c.moveTo(m.x - 150, GROUND); c.lineTo(m.x, GROUND - m.h); c.lineTo(m.x + 30, GROUND - m.h * 0.8); c.lineTo(m.x + 170, GROUND); } }, 1.4, 0.8);
-    g.stroke(C.beam, 2, (c) => { c.moveTo(0, GROUND); c.lineTo(g.W, GROUND); });
-    g.hair(C.beam, (c) => { for (let i = 0; i < 26; i++) { const x = ((i * 97 - this.dist) % (g.W + 100) + g.W + 100) % (g.W + 100) - 50, y = GROUND + 18 + (i * 53) % 110; c.moveTo(x, y); c.lineTo(x + 12 + (i * 31) % 40, y); } }, 1.4, 0.5);
+    g.image('desert', 0, 0, g.W, GROUND + 10);
+    const strip = (name, speed, y, w, h, opt) => { for (let x = -((this.dist * speed) % w); x < g.W; x += w) g.image(name, x, y, w + 1, h, opt); };
+    for (const [i, m] of this.hills.entries()) if (i % 2) g.sprite('cloud', m.x, 60 + m.h, 210, 105, 0, { alpha: 0.9 });
+    strip('mesa', 0.12, GROUND - 190, 760, 200); strip('dunes', 0.3, GROUND - 92, 620, 110); strip('sand', 1, GROUND - 6, 540, 170);
     for (const o of this.things) {
-      if (o.bird) {
-        const f = Math.sin(this.t * 13) * 26, y = GROUND - 84;
-        g.stroke(C.alarm, 2.6, (c) => { poly([[o.x - 36, y], [o.x - 18, y - 9], [o.x + 26, y - 4], [o.x + 36, y + 4], [o.x - 12, y + 8]])(c); poly([[o.x - 8, y - 4], [o.x + 6, y - f], [o.x + 16, y - 2]], false)(c); });
-      } else for (let i = 0; i < o.n; i++) g.solid(C.alarm, 2.6, poly(place(CACTUS, o.x + (i - (o.n - 1) / 2) * 36, GROUND, o.s * (i % 2 ? 0.8 : 1))));
+      if (o.bird) { const y = GROUND - 84; g.sprite('shadow', o.x, GROUND + 12, 90, 20, 0, { alpha: 0.6 }); g.sprite(`ptero${Math.floor(this.t * 7) % 2}`, o.x, y, 112, 100); } else {
+        g.sprite('shadow', o.x, GROUND + 6, o.w * 2 + 70, 24);
+        for (let i = 0; i < o.n; i++) { const k = o.s * (i % 2 ? 0.82 : 1) * 0.52; g.image(`cactus${(i + Math.floor(o.s * 50)) % 3}`, o.x + (i - (o.n - 1) / 2) * 36 - 56 * k, GROUND + 8 - 160 * k, 112 * k, 160 * k); }
+      }
     }
+    g.sprite('shadow', X, GROUND + 8, 120 - this.y * 0.25, 24, 0, { alpha: 0.9 });
     if (this.safeT && Math.floor(this.safeT * 12) % 2) return;
-    const y = GROUND - this.y, run = this.y ? 0 : Math.sin(this.dist / 26), duck = this.duck > 0;
-    g.solid(C.strike, 3, poly(place(duck ? DUCKED : BODY, X, y)));
-    g.stroke(C.strike, 3, (c) => {
-      for (const s of [1, -1]) { const lift = Math.max(0, run * s) * 14, bx = X - 2 + s * 8; c.moveTo(bx, y - 17); c.lineTo(bx - 4 + run * s * 6, y - 8 - lift); c.lineTo(bx + 5 + run * s * 6, y - lift); c.lineTo(bx + 13 + run * s * 6, y - lift); }
-      if (!duck) { c.moveTo(X + 24, y - 52); c.lineTo(X + 36, y - 48); c.lineTo(X + 35, y - 42); }
-      const ex = X + (duck ? 48 : 28), ey = y - (duck ? 49 : 89); c.moveTo(ex + 2, ey); c.arc(ex, ey, 2, 0, 7);
-    });
+    const y = GROUND + 6 - this.y, run = this.y ? 0.4 : Math.sin(this.dist / 26), duck = this.duck > 0;
+    const foot = (s, color) => { const lift = Math.max(0, run * s) * 16, x = X - 6 + s * 9, swing = run * s * 10; g.limb(color, 13, poly([[x, y - 26], [x - 4 + swing, y - 14 - lift], [x + 2 + swing, y - 5 - lift], [x + 13 + swing, y - 5 - lift]], false)); };
+    foot(-1, '#118a5e'); foot(1, '#2fb85a');
+    g.sprite('rex', X + (duck ? 12 : 4), y - (duck ? 44 : 66), duck ? 150 : 132, duck ? 74 : 109, duck ? 0.08 : this.y ? -0.12 : Math.abs(run) * 0.03);
   }
   bot() {
     const o = this.things.filter((q) => q.x > X - 20).sort((a, b) => a.x - b.x)[0];
@@ -72,12 +68,11 @@ class Rex {
 }
 
 export default {
-  id: 'rex', title: 'Rex', blurb: 'The offline dinosaur. Jump the cacti, duck the birds.', hold: 0.5, Game: Rex,
+  id: 'rex', title: 'Rex', blurb: 'The offline dinosaur. Jump the cacti, duck the birds.', Game: Rex,
   lessons: [raise('Lift your hand to jump'), lower('Drop your hand to duck'), squeeze('Or pinch your fingers to jump')],
-  icon(g, x, y, s, t, color) {
-    const hop = Math.max(0, Math.sin(t * 3)) * s * 0.35;
-    g.stroke(color, 2, poly(place(BODY, x - s * 0.4, y + s * 0.62 - hop, s / 88)));
-    g.stroke(C.alarm, 2, poly(place(CACTUS, x + s * 0.75, y + s * 0.6, s / 95)));
-    g.stroke(color, 2, (c) => { c.moveTo(x - s * 1.2, y + s * 0.62); c.lineTo(x + s * 1.2, y + s * 0.62); });
+  cover(g, x, y, w, h, t) {
+    g.image('desert', x, y, w, h * 0.82); g.image('mesa', x, y + h * 0.34, w, h * 0.42); g.image('sand', x, y + h * 0.74, w, h * 0.26, { part: [0, 0, 0.5, 0.6] });
+    const hop = Math.max(0, Math.sin(t * 3.4)) * 26; g.sprite('shadow', x + w * 0.36, y + h * 0.8, 76, 14);
+    g.image('cactus0', x + w * 0.7, y + h * 0.42, 48, 68); g.sprite('rex', x + w * 0.36, y + h * 0.58 - hop, 104, 86, -hop / 180);
   },
 };

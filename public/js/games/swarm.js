@@ -1,13 +1,10 @@
-import { C, place, poly } from '../engine/gfx.js';
+import { C, place } from '../engine/gfx.js';
 import { clamp, ease, lerp } from '../vision/filter.js';
 import { roam, squeeze } from './lessons.js';
 
-const SHIP = [[0, -26], [9, -6], [26, 14], [9, 10], [0, 18], [-9, 10], [-26, 14], [-9, -6]];
 const KINDS = {
-  dart: { shape: [[0, 20], [16, -14], [0, -5], [-16, -14]], hp: 1, r: 18, pts: 20 },
-  moth: { shape: [[0, 14], [10, 2], [28, 12], [22, -12], [6, -8], [0, -16], [-6, -8], [-22, -12], [-28, 12], [-10, 2]], hp: 2, r: 24, pts: 40 },
-  eye: { shape: [[0, 24], [21, 12], [21, -12], [0, -24], [-21, -12], [-21, 12]], hp: 4, r: 26, pts: 80 },
-  carrier: { shape: [[0, 60], [34, 36], [96, 44], [120, -10], [70, -44], [-70, -44], [-120, -10], [-96, 44], [-34, 36]], hp: 60, r: 92, pts: 800 },
+  dart: { size: [60, 60], hp: 1, r: 20, pts: 20 }, moth: { size: [84, 74], hp: 2, r: 27, pts: 40 },
+  eye: { size: [80, 80], hp: 4, r: 28, pts: 80 }, carrier: { size: [300, 143], hp: 60, r: 104, pts: 800 },
 };
 
 class Swarm {
@@ -78,7 +75,7 @@ class Swarm {
     f.hp -= n; f.hot = 0.08;
     if (f.hp > 0 || f.dead) return;
     f.dead = true; this.score += f.pts; this.charge = Math.min(1, this.charge + 0.06);
-    this.audio.play('boom'); this.fx.burst(f.x, f.y, C.alarm, f.kind === 'carrier' ? 60 : 12, 320); this.fx.ring(f.x, f.y, C.alarm, f.r * 2.4);
+    this.audio.play('boom'); const big = f.kind === 'carrier'; this.fx.boom(f.x, f.y, big ? 340 : f.r * 5); this.fx.burst(f.x, f.y, { dart: '#ff8a3d', moth: '#5df2c0', eye: '#d08aff', carrier: '#ffc93d' }[f.kind], big ? 60 : 12, 340);
     if (f.kind === 'carrier') { this.fx.shake(0.8); this.lives = Math.min(3, this.lives + 1); }
     if (f.kind === 'carrier' || Math.random() < 0.055) this.drops.push({ x: f.x, y: f.y });
   }
@@ -92,24 +89,23 @@ class Swarm {
     if (this.lives <= 0) { this.over = true; this.result = `Wave ${this.wave}`; }
   }
   draw(g) {
-    g.hair(C.beam, (c) => { for (const [x, y, v] of this.stars) { c.moveTo(x, y); c.lineTo(x, y + v * 5); } }, 1.4, 0.45);
-    g.stroke(C.glow, 2.6, (c) => { for (const s of this.shots) { c.moveTo(s.x, s.y); c.lineTo(s.x, s.y - 16); } });
+    const px = (this.x / g.W - 0.5) * -30;
+    g.image('space', px - 20, -20, g.W + 40, 760); g.sprite('planet', g.W * 0.8 + px * 1.6, 170, 250);
+    g.hair('#ffffff', (c) => { for (const [x, y, v] of this.stars) { c.moveTo(x, y); c.lineTo(x, y + v * 6); } }, 1.8, 0.6);
+    for (const q of this.shots) { g.sprite('glow', q.x, q.y - 8, 22, 54, 0, { tint: this.power ? '#ffd23f' : '#39d5ff', add: true }); g.hair('#ffffff', (c) => { c.moveTo(q.x, q.y); c.lineTo(q.x, q.y - 15); }, 4); }
     for (const f of this.foes) {
-      const spin = f.kind === 'eye' ? f.t : 0;
-      g.solid(f.hot ? C.strike : C.alarm, 2.6, poly(place(f.shape, f.x, f.y, 1, spin)));
-      if (f.kind === 'eye') g.circle(C.alarm, 2, f.x, f.y, 8);
-      if (f.kind === 'carrier') { const w = 150 * Math.max(0, f.hp) / (40 + this.wave * 5); g.line(C.alarm, 5, f.x - 75, f.y - 66, f.x - 75 + w, f.y - 66); g.circle(C.rival, 2.4, f.x, f.y, 18 + Math.sin(f.t * 6) * 4); }
+      const [w, h] = f.size, big = f.kind === 'carrier', flap = f.kind === 'moth' ? 0.78 + 0.22 * Math.sin(f.t * 14) : 1, r = f.kind === 'eye' ? f.t * 1.4 : f.kind === 'dart' ? Math.sin(f.t * 3) * 0.15 : 0;
+      g.sprite(f.kind, f.x, f.y, w * flap, h, r); if (f.hot) g.sprite(f.kind, f.x, f.y, w * flap, h, r, { add: true });
+      if (big) { const k = Math.max(0, f.hp) / (40 + this.wave * 5); g.hair('#1b1430', (c) => { c.moveTo(f.x - 90, f.y - 92); c.lineTo(f.x + 90, f.y - 92); }, 16); if (k) g.hair('#ff3d5a', (c) => { c.moveTo(f.x - 90, f.y - 92); c.lineTo(f.x - 90 + 180 * k, f.y - 92); }, 9); }
     }
-    if (this.bullets.length) g.stroke(C.rival, 3, (c) => { for (const b of this.bullets) { c.moveTo(b.x + 5, b.y); c.arc(b.x, b.y, 5, 0, 7); } });
-    for (const d of this.drops) g.stroke(C.glow, 2.6, poly(place([[0, -16], [14, 0], [0, 16], [-14, 0]], d.x, d.y, 1 + 0.15 * Math.sin(this.t * 9))));
+    for (const b of this.bullets) { g.sprite('glow', b.x, b.y, 48, 48, 0, { tint: '#ff4fa0', add: true }); g.fill('#ffe0f0', (c) => c.arc(b.x, b.y, 6, 0, 7)); }
+    for (const d of this.drops) { const k = 46 + Math.sin(this.t * 9) * 5; g.sprite('glow', d.x, d.y, 110, 110, 0, { tint: '#ffd23f', add: true }); g.sprite('star', d.x, d.y, k, k, this.t * 2); }
     if (!(this.safeT && Math.floor(this.safeT * 12) % 2)) {
-      g.solid(C.strike, 3, poly(place(SHIP, this.x, this.y, 1, this.bank)));
-      const f = 10 + Math.random() * 14; g.stroke(C.beam, 2.4, poly(place([[-5, 18], [0, 18 + f], [5, 18]], this.x, this.y, 1, this.bank), false));
+      for (const e of [-9, 9]) { const [[x, y]] = place([[e, 38]], this.x, this.y, 1, this.bank), f = 34 + Math.random() * 26; g.sprite('glow', x, y, 24, f, this.bank, { tint: '#ff8a2f', add: true }); g.sprite('glow', x, y - 3, 13, f * 0.6, this.bank, { add: true }); }
+      g.sprite('ship', this.x, this.y, 84, 84, this.bank);
     }
-    const full = this.charge >= 1;
-    g.stroke(C.dim, 2, (c) => c.rect(28, 676, 200, 14));
-    g.fill(full ? C.glow : C.beam, (c) => c.rect(31, 679, 194 * this.charge, 8));
-    g.text(full ? 'Pinch to fire pulse' : 'Pulse charging', 28, 666, 14, full ? C.glow : C.beam);
+    const full = this.charge >= 1; g.hair('#1b1430', (c) => { c.moveTo(38, 688); c.lineTo(228, 688); }, 22, 0.9); g.hair(full ? '#5df28a' : '#39d5ff', (c) => { c.moveTo(38, 688); c.lineTo(38 + 190 * this.charge, 688); }, 13);
+    g.text(full ? 'Pinch to fire pulse' : 'Pulse charging', 28, 666, 15, full ? '#8dffb0' : '#d0f4ff');
   }
   bot() {
     const danger = [...this.bullets, ...this.foes].filter((b) => Math.hypot(b.x - this.x, b.y - this.y) < 150);
@@ -121,11 +117,11 @@ class Swarm {
 }
 
 export default {
-  id: 'swarm', title: 'Swarm', blurb: 'Your hand is the ship. Guns fire themselves.', hold: 0.55, Game: Swarm,
+  id: 'swarm', title: 'Swarm', blurb: 'Your hand is the ship. Guns fire themselves.', Game: Swarm,
   lessons: [roam('Move your open hand to fly'), squeeze('Pinch to fire a pulse when it is charged')],
-  icon(g, x, y, s, t, color) {
-    g.stroke(C.alarm, 2, (c) => { for (const k of [-1, 0, 1]) poly(place(KINDS.moth.shape, x + k * s * 0.72 + Math.sin(t * 2) * s * 0.12, y - s * 0.42, s / 85))(c); });
-    g.stroke(color, 2.2, poly(place(SHIP, x, y + s * 0.5, s / 72)));
-    g.stroke(C.glow, 2.2, (c) => { const k = (t * 1.6) % 1; c.moveTo(x, y + s * (0.15 - k * 0.4)); c.lineTo(x, y + s * (0.02 - k * 0.4)); });
+  cover(g, x, y, w, h, t) {
+    g.image('space', x, y, w, h, { part: [0, 0.05, 0.75, 0.95] }); g.sprite('planet', x + w - 48, y + 48, 82);
+    const m = x + w / 2, sway = Math.sin(t * 2) * 14; for (const [k, n] of [[-1, 'moth'], [0, 'eye'], [1, 'dart']]) g.sprite(n, m + k * 58 + sway, y + 46 + (k ? 0 : 12), 50, 46);
+    const b = (t * 1.8) % 1; g.sprite('glow', m, y + h * (0.62 - b * 0.22), 18, 46, 0, { tint: '#39d5ff', add: true }); g.sprite('glow', m, y + h - 16, 24, 40, 0, { tint: '#ff8a2f', add: true }); g.sprite('ship', m, y + h - 44, 72);
   },
 };

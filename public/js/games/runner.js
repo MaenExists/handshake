@@ -11,7 +11,7 @@ class Runner {
     this.score = 0; this.lives = 3; this.over = false; this.t = 0;
     this.lane = 0; this.x = 0; this.y = 0; this.vy = 0; this.duck = 0; this.safeT = 0; this.ready = true;
     this.dist = 0; this.coins = 0; this.things = []; this.safe = 0; this.next = 12; this.phase = 0;
-    this.racks = Array.from({ length: 18 }, (_, i) => ({ side: i % 2 ? 1 : -1, z: (i >> 1) * 10, h: 3 + Math.random() * 8, w: 1 + Math.random() * 2.5 }));
+    this.racks = Array.from({ length: 18 }, (_, i) => ({ side: i % 2 ? 1 : -1, z: (i >> 1) * 10, h: 5 + Math.random() * 6.5, w: 1 + Math.random() * 2.5, look: (i * 7 + (i >> 1)) % 4 }));
   }
   get speed() { return Math.min(34, 15 + this.t * 0.3) * this.pace * (this.safeT > 1 ? 0.7 : 1); }
   get tempo() { return 0.85 + this.speed / 60; }
@@ -71,77 +71,73 @@ class Runner {
       }
     }
     this.things = this.things.filter((o) => o.z + o.len > -3 && !(o.hit && o.kind === 'coin'));
-    for (const r of this.racks) { r.z -= step; if (r.z < -8) { r.z += 90; r.h = 3 + Math.random() * 8; } }
+    for (const r of this.racks) { r.z -= step; if (r.z < -8) { r.z += 90; r.h = 5 + Math.random() * 6.5; r.look = Math.floor(Math.random() * 4); } }
     this.score = Math.floor(this.dist + this.coins * 10);
   }
 
   at(x, y, z) { const s = F / (z + NEAR); return [this.W / 2 + (x - this.x * 0.55) * s, 262 + (EYE - y) * s]; }
 
-  box(g, color, x0, x1, y0, y1, z0, z1, w, alpha = 1) {
-    const a = this.at.bind(this), side = this.x * 0.55 > x1 ? x1 : this.x * 0.55 < x0 ? x0 : null;
-    if (y1 < EYE) g.solid(color, w, poly([a(x0, y1, z0), a(x1, y1, z0), a(x1, y1, z1), a(x0, y1, z1)]), alpha * 0.7);
-    if (side !== null) g.solid(color, w, poly([a(side, y0, z0), a(side, y1, z0), a(side, y1, z1), a(side, y0, z1)]), alpha * 0.7);
-    g.solid(color, w, poly([a(x0, y0, z0), a(x1, y0, z0), a(x1, y1, z0), a(x0, y1, z0)]), alpha);
+  /** Textured surface from four [x, y, z] corners, clockwise from its top left. */
+  face(g, name, corners, opt = {}) {
+    g.quad(name, corners.map(([x, y, z]) => this.at(x, y, z)), { ...opt, w: corners.map((c) => c[2] + NEAR) });
   }
 
   draw(g) {
-    const a = this.at.bind(this), clip = -NEAR + 1.4;
-    g.hair(C.dim, (c) => { c.moveTo(0, 262); c.lineTo(g.W, 262); });
-    for (const r of [...this.racks].sort((p, q) => q.z - p.z)) {
-      const x0 = r.side * 5.2, x1 = r.side * (5.2 + r.w), z0 = Math.max(clip, r.z), z1 = r.z + 6;
-      if (z1 <= z0) continue;
-      const fade = clamp(1.15 - r.z / 85, 0.12, 1);
-      g.fill('#000', (c) => { poly([a(x0, 0, z0), a(x0, r.h, z0), a(x0, r.h, z1), a(x0, 0, z1)])(c); poly([a(x0, 0, z0), a(x1, 0, z0), a(x1, r.h, z0), a(x0, r.h, z0)])(c); });
-      g.hair(C.dim, (c) => {
-        poly([a(x0, 0, z0), a(x0, r.h, z0), a(x0, r.h, z1), a(x0, 0, z1)])(c);
-        poly([a(x0, r.h, z0), a(x1, r.h, z0), a(x1, 0, z0)], false)(c);
-        for (let y = 1; y < r.h - 0.4; y += 1.1) { c.moveTo(...a(x0, y, z0 + 0.5)); c.lineTo(...a(x0, y, z1 - 0.5)); }
-      }, 1.3, fade);
+    const clip = -NEAR + 1.4, eye = this.x * 0.55;
+    const haze = (z) => clamp((FAR - z) / 16, 0, 1); // things fade in out of the sunset
+    g.image('dusk', -20 - eye * 9, -110, g.W + 40, 400);
+    g.fill('#5a2f6e', (c) => c.rect(0, 262, g.W, 458));
+    // Ground in 8-unit tiles, so the texture scrolls with distance.
+    for (let z = FAR - (this.dist % 8); z > clip - 8; z -= 8) {
+      const z0 = Math.max(clip, z), z1 = z + 8, part = [0, 0, 1, (z1 - z0) / 8], alpha = haze(z);
+      if (alpha <= 0) continue;
+      for (const [name, x0, x1] of [['pavement', -5.4, -1.55 * LANE], ['pavement', 1.55 * LANE, 5.4], ['road', -1.55 * LANE, 1.55 * LANE]]) this.face(g, name, [[x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0]], { alpha, part });
     }
-    g.hair(C.dim, (c) => {
-      for (let z = 4 - (this.dist % 4) - 4; z < FAR; z += 4) if (z > clip) { c.moveTo(...a(-1.5 * LANE, 0, z)); c.lineTo(...a(1.5 * LANE, 0, z)); }
-    }, 1.1, 0.7);
-    g.stroke(C.beam, 1.6, (c) => { for (const x of [-1.5, -0.5, 0.5, 1.5]) { c.moveTo(...a(x * LANE, 0, clip)); c.lineTo(...a(x * LANE, 0, FAR)); } }, 0.6);
-
+    for (const r of [...this.racks].sort((p, q) => q.z - p.z)) {
+      const z0 = Math.max(clip, r.z), z1 = r.z + 8.6, h = r.h, x0 = r.side * 5.2, x1 = r.side * (8 + r.w), alpha = haze(r.z);
+      if (z1 <= z0 || alpha <= 0) continue;
+      const name = `house${r.look}`, v = 1 - h / 12, near = r.side < 0;
+      this.face(g, name, near ? [[x1, h, z0], [x0, h, z0], [x0, 0, z0], [x1, 0, z0]] : [[x0, h, z0], [x1, h, z0], [x1, 0, z0], [x0, 0, z0]], { alpha, tint: '#8a78c0', part: [0, v, 1, 1] });
+      const cut = (z0 - r.z) / 8.6;
+      this.face(g, name, near ? [[x0, h, z0], [x0, h, z1], [x0, 0, z1], [x0, 0, z0]] : [[x0, h, z1], [x0, h, z0], [x0, 0, z0], [x0, 0, z1]], { alpha, part: near ? [cut, v, 1, 1] : [0, v, 1 - cut, 1] });
+    }
     const list = this.things.filter((o) => !o.hit && o.z + o.len > clip).sort((p, q) => q.z - p.z);
     let drawn = false;
     for (const o of list) {
       if (!drawn && o.z < 0) { this.figure(g); drawn = true; }
-      const x = o.lane * LANE, z = Math.max(clip, o.z), w = clamp(14 / (z + NEAR), 1, 3), fade = clamp(1.25 - o.z / FAR, 0.15, 1);
+      const x = o.lane * LANE, z = Math.max(clip, o.z), alpha = haze(o.z), k = F / (z + NEAR);
+      if (alpha <= 0) continue;
+      if (o.kind !== 'coin') { const [sx, sy] = this.at(x, 0, z); g.sprite('shadow', sx, sy, 2.3 * k, 0.4 * k, 0, { alpha }); }
       if (o.kind === 'coin') {
-        const [px, py] = a(x, o.y, z), r = 0.2 * F / (z + NEAR), sq = Math.abs(Math.cos(this.t * 4 + o.z * 0.3));
-        g.stroke(C.glow, w, (c) => { c.moveTo(px, py - r); c.lineTo(px + r * sq, py); c.lineTo(px, py + r); c.lineTo(px - r * sq, py); c.closePath(); }, fade);
+        const [px, py] = this.at(x, o.y, z), turn = Math.cos(this.t * 4 + o.z * 0.3);
+        g.sprite('glow', px, py, 1.1 * k, 1.1 * k, 0, { alpha: alpha * 0.5, tint: '#ffc93d', add: true });
+        g.sprite('coin', px, py, 0.55 * k * (Math.abs(turn) * 0.85 + 0.15), 0.55 * k, 0, { alpha });
       } else if (o.kind === 'wall') {
-        this.box(g, C.alarm, x - 0.8, x + 0.8, 0, 2.3, z, Math.max(z + 0.1, o.z + o.len), w, fade);
-        g.stroke(C.alarm, w * 0.7, (c) => { c.moveTo(...a(x - 0.8, 0, z)); c.lineTo(...a(x + 0.8, 2.3, z)); c.moveTo(...a(x + 0.8, 0, z)); c.lineTo(...a(x - 0.8, 2.3, z)); }, fade * 0.6);
-      } else if (o.kind === 'low') {
-        this.box(g, C.alarm, x - 0.85, x + 0.85, 0, LOW, z, z + 0.4, w, fade);
-        g.stroke(C.strike, w, poly([a(x - 0.3, 0.25, z), a(x, 0.58, z), a(x + 0.3, 0.25, z)], false), fade);
-      } else {
-        g.stroke(C.alarm, w, (c) => { for (const s of [-0.85, 0.85]) { c.moveTo(...a(x + s, 0, z)); c.lineTo(...a(x + s, GATE, z)); } }, fade);
-        this.box(g, C.alarm, x - 0.85, x + 0.85, GATE, 2.2, z, z + 0.4, w, fade);
-        g.stroke(C.strike, w, poly([a(x - 0.3, 1.85, z), a(x, 1.5, z), a(x + 0.3, 1.85, z)], false), fade);
-      }
+        const back = Math.max(z + 0.1, o.z + o.len), l = x - 0.82, r = x + 0.82, top = 2.25, long = [0, 0, Math.min(1, (back - z) / 5), 1];
+        if (eye > r) this.face(g, 'bus-side', [[r, top, z], [r, top, back], [r, 0, back], [r, 0, z]], { alpha, part: long });
+        if (eye < l) this.face(g, 'bus-side', [[l, top, back], [l, top, z], [l, 0, z], [l, 0, back]], { alpha, part: long });
+        this.face(g, 'bus-roof', [[l, top, back], [r, top, back], [r, top, z], [l, top, z]], { alpha });
+        this.face(g, 'bus-front', [[l - 0.03, top + 0.05, z], [r + 0.03, top + 0.05, z], [r + 0.03, 0, z], [l - 0.03, 0, z]], { alpha });
+      } else if (o.kind === 'low') this.face(g, 'barrier', [[x - 0.92, LOW + 0.1, z], [x + 0.92, LOW + 0.1, z], [x + 0.92, 0, z], [x - 0.92, 0, z]], { alpha });
+      else this.face(g, 'gantry', [[x - 0.95, 2.3, z], [x + 0.95, 2.3, z], [x + 0.95, 0, z], [x - 0.95, 0, z]], { alpha });
     }
     if (!drawn) this.figure(g);
   }
 
   figure(g) {
+    const [sx, sy] = this.at(this.x, 0, 0);
+    g.sprite('shadow', sx, sy, 130 / (1 + this.y), 34 / (1 + this.y));
     if (this.safeT && Math.floor(this.safeT * 12) % 2) return;
     const s = Math.sin(this.phase), k = Math.cos(this.phase), air = this.y > 0, duck = this.duck > 0;
-    const lean = (this.lane * LANE - this.x) * 0.22;
-    const P = (x, y) => this.at(this.x + x + lean * y, this.y + y, 0);
-    const hip = duck ? 0.35 : 0.88, neck = duck ? 0.62 : 1.45, head = duck ? 0.78 : 1.7;
-    const leg = (side, lift) => [P(side * 0.12, hip), P(side * (duck ? 0.5 : 0.18), hip * 0.55 + lift * 0.22), P(side * (duck ? 0.75 : 0.15), Math.max(0, lift * 0.42))];
-    const arm = (side, lift) => [P(side * 0.24, neck - 0.05), P(side * 0.42, neck - 0.36), P(side * 0.3, neck - 0.42 + lift * 0.4)];
-    g.stroke(C.strike, 4, (c) => {
-      poly(leg(-1, air ? 0.8 : Math.max(0, s)), false)(c); poly(leg(1, air ? 0.4 : Math.max(0, -s)), false)(c);
-      poly(arm(-1, air ? 1 : k), false)(c); poly(arm(1, air ? 1 : -k), false)(c);
-      poly([P(-0.24, neck), P(0.24, neck), P(0.13, hip), P(-0.13, hip)])(c);
-      const [hx, hy] = P(0, head + 0.05); c.moveTo(hx + 17, hy); c.arc(hx, hy, 17, 0, 7);
-    });
-    const [sx, sy] = this.at(this.x, 0, 0);
-    g.stroke(C.beam, 1.5, (c) => c.ellipse(sx, sy, 40 / (1 + this.y), 9 / (1 + this.y), 0, 0, 7), 0.6);
+    const lean = (this.lane * LANE - this.x) * 0.22, bob = air || duck ? 0 : Math.abs(k) * 0.05;
+    const P = (x, y) => this.at(this.x + x + lean * y, this.y + y + bob, 0);
+    const hip = duck ? 0.35 : 0.8, neck = duck ? 0.66 : 1.36, head = duck ? 0.86 : 1.72;
+    const leg = (side, lift) => poly([P(side * 0.13, hip), P(side * (duck ? 0.5 : 0.19), hip * 0.55 + lift * 0.22), P(side * (duck ? 0.75 : 0.16), Math.max(0.08, lift * 0.42))], false);
+    const arm = (side, lift) => poly([P(side * 0.3, neck - 0.08), P(side * 0.5, neck - 0.36), P(side * 0.4, neck - 0.38 + lift * 0.36)], false);
+    for (const [side, lift] of [[-1, air ? 0.8 : Math.max(0, s)], [1, air ? 0.4 : Math.max(0, -s)]]) { const l = leg(side, lift); g.limb('#3f51d9', 20, l); const [fx, fy] = P(side * (duck ? 0.75 : 0.16), Math.max(0.08, lift * 0.42)); g.limb('#ffe14d', 15, (c) => { c.moveTo(fx - 6, fy + 2); c.lineTo(fx + 6, fy + 2); }); }
+    g.limb('#ff8a2f', 16, arm(-1, air ? 1 : k)); g.limb('#ff8a2f', 16, arm(1, air ? 1 : -k));
+    const [bx, by] = P(0, (hip + neck) / 2 + 0.05), tilt = lean * 0.7, [hx, hy] = P(0, head);
+    g.sprite('pack', bx, by, 84, duck ? 72 : 98, tilt); g.sprite('helmet', hx, hy, 66, 66, tilt);
   }
 
   bot() {
@@ -155,13 +151,16 @@ class Runner {
 }
 
 export default {
-  id: 'runner', title: 'Night run', blurb: 'Three lanes, endless road. Dodge, jump, slide.', hold: 0.42, Game: Runner,
+  id: 'runner', title: 'Night run', blurb: 'Three lanes, endless road. Dodge, jump, slide.', Game: Runner,
   lessons: [sides('Move your hand left and right to change lanes'), raise('Lift your hand to jump'), lower('Drop your hand to slide')],
-  icon(g, x, y, s, t, color) {
-    g.stroke(color, 2, (c) => {
-      for (const k of [-1, -0.33, 0.33, 1]) { c.moveTo(x + k * s * 0.25, y - s * 0.5); c.lineTo(x + k * s * 1.3, y + s * 0.7); }
-      for (let i = 0; i < 4; i++) { const q = ((i + t) % 4) / 4, yy = y - s * 0.5 + s * 1.2 * q * q, w = s * (0.25 + 1.05 * q * q); c.moveTo(x - w, yy); c.lineTo(x + w, yy); }
-    });
-    g.solid(C.alarm, 2, (c) => c.rect(x - s * 0.2, y - s * 0.45, s * 0.4, s * 0.45));
+  cover(g, x, y, w, h, t) {
+    const horizon = y + h * 0.42, m = x + w / 2;
+    g.image('dusk', x, y, w, h * 0.42, { part: [0.1, 0.35, 0.9, 1] });
+    g.fill('#5a2f6e', (c) => c.rect(x, horizon, w, h * 0.58));
+    g.quad('pavement', [[m - 14, horizon], [m + 14, horizon], [x + w, y + h], [x, y + h]], { w: [6, 6, 1, 1], tint: '#b0a0e0' });
+    g.quad('road', [[m - 8, horizon], [m + 8, horizon], [x + w * 0.88, y + h], [x + w * 0.12, y + h]], { w: [9, 9, 1, 1] });
+    g.image('bus-front', m + 14, y + h * 0.36, 50, 65);
+    for (let i = 0; i < 3; i++) g.sprite('coin', m - 30 - i * 15, y + h * (0.56 + i * 0.12), (13 + i * 6) * (0.2 + 0.8 * Math.abs(Math.cos(t * 3 + i))), 13 + i * 6);
+    const b = Math.abs(Math.sin(t * 7)) * 4; g.sprite('shadow', m, y + h - 12, 60, 14); g.sprite('pack', m, y + h - 38 - b, 40, 46); g.sprite('helmet', m, y + h - 70 - b, 34);
   },
 };
