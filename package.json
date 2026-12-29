@@ -1,1 +1,18 @@
-{ "name": "handshake", "private": true, "type": "module", "scripts": { "start": "./start.sh", "test": "node --test \"test/*.test.mjs\"" } }
+{
+  "name": "handshake-arcade",
+  "version": "1.0.0",
+  "description": "Eight arcade games played with bare hands in front of a webcam. Offline, built for exhibitions.",
+  "type": "module",
+  "bin": {
+    "handshake-arcade": "bin/handshake.mjs"
+  },
+  "files": ["bin", "public", "server.mjs", "cams.mjs"],
+  "scripts": {
+    "start": "node bin/handshake.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": { "node": ">=18.3" },
+  "repository": { "type": "git", "url": "git+https://github.com/MaenExists/handshake.git" },
+  "homepage": "https://github.com/MaenExists/handshake#readme",
+  "keywords": ["hand-tracking", "gesture-control", "mediapipe", "webcam", "arcade", "games", "exhibition", "kiosk"]
+}
